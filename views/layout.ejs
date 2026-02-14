@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= (typeof title !== 'undefined' && title) ? title : '物业管理后台' %></title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
+  <script src="https://unpkg.com/vue@2"></script>
+  <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+</head>
+<body class="<%= typeof bodyClass !== 'undefined' ? bodyClass : '' %>">
+  <header class="header" style="padding:0">
+    <div id="layoutApp">
+      <el-container>
+        <el-header height="60px" style="background:#1f2937;color:#fff;padding:0 16px">
+          <el-row type="flex" align="middle" justify="space-between">
+            <el-col :span="6">
+              <div style="display:flex;align-items:center;gap:12px">
+                <span style="font-size:20px;font-weight:600">物业管理后台</span>
+              </div>
+            </el-col>
+            <el-col :span="14">
+              <el-menu :default-active="active" mode="horizontal" background-color="#1f2937" text-color="#fff" active-text-color="#ffd04b" @select="go" style="border-bottom:none">
+                <el-menu-item index="/">概览</el-menu-item>
+                <el-menu-item index="/households">住户</el-menu-item>
+                <el-menu-item index="/buildings/config">楼栋配置</el-menu-item>
+              </el-menu>
+            </el-col>
+            <el-col :span="4" style="text-align:right">
+              <el-button type="warning" size="mini" @click="toggleAI">AI 对话</el-button>
+            </el-col>
+          </el-row>
+        </el-header>
+      </el-container>
+      <!-- AI Drawer and Backdrop moved inside Vue root so v-if works -->
+      <div v-if="showAI" class="ai-backdrop" @click="toggleAI"></div>
+      <div id="aiDrawer" :class="['ai-drawer', showAI?'open':'']" @click.stop>
+        <div class="ai-drawer-header">
+          <div>AI 对话</div>
+          <el-button size="mini" @click="toggleAI">关闭</el-button>
+        </div>
+        <div class="ai-drawer-body" ref="aiBody">
+          <div v-for="(m,i) in aiMessages" :key="i" :class="['ai-msg', m.role]">
+            <div class="ai-msg-role">{{ m.role==='user'?'我':'AI' }}</div>
+            <div class="ai-msg-content">
+              {{ m.content }}
+              <span class="ai-typing" v-if="m.role==='assistant' && aiLoading && i===aiMessages.length-1">
+                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              </span>
+            </div>
+          </div>
+          <div v-if="aiError" class="ai-error">{{ aiError }}</div>
+        </div>
+        <div class="ai-drawer-footer">
+          <el-input type="textarea" :rows="2" placeholder="请输入问题..." v-model="aiInput"></el-input>
+          <div class="actions" style="margin-top:6px">
+            <el-checkbox v-model="aiUseSearch">联网搜索</el-checkbox>
+            <el-button type="primary" size="mini" :loading="aiLoading" @click="sendAI">发送</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <%- body %>
+  </main>
+  <script>
+    (function(){
+      if (document.getElementById('layoutApp')) {
+        new Vue({
+          el: '#layoutApp',
+          data: { active: '/', showAI:false, aiMessages:[], aiInput:'', aiLoading:false, aiError:'', aiUseSearch:true, aiSseBuf:'' },
+          methods: {
+            go(index){ window.location.href = index },
+            toggleAI(){ this.showAI = !this.showAI; this.$nextTick(()=>{ if(this.$refs.aiBody) this.$refs.aiBody.scrollTop = this.$refs.aiBody.scrollHeight }) },
+            _tryExecuteTool(asst){
+              const re = /<<<TOOL_CALL([\s\S]*?)>>>/g
+              const tasks = []
+              let m
+              while ((m = re.exec(asst.content)) !== null) {
+                try {
+                  const obj = JSON.parse(m[1])
+                  if (obj && obj.action) tasks.push(obj)
+                } catch(_) {}
+              }
+              if (!tasks.length) return
+              asst.content = asst.content.replace(/<<<TOOL_CALL[\s\S]*?>>>/g, '').trim()
+              const runOne = (i) => {
+                if (i >= tasks.length) return
+                const obj = tasks[i]
+                const done = () => runOne(i+1)
+                if (obj.action === 'create_household') {
+                  fetch('/api/tools/households/create',{ method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(obj.data||{}) })
+                    .then(r=>r.json()).then(j=>{
+                      if (j && j.ok) { asst.content += `（已入库：住户ID ${j.id}）` }
+                      else { asst.content += `（入库失败）` }
+                    }).catch(()=>{ asst.content += '（入库失败）' }).finally(done)
+                } else if (obj.action === 'update_household' && obj.id) {
+                  fetch('/api/tools/households/'+encodeURIComponent(obj.id)+'/update',{ method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(obj.data||{}) })
+                    .then(r=>r.json()).then(j=>{
+                      if (j && j.ok) { asst.content += `（已更新：住户ID ${obj.id}）` }
+                      else { asst.content += `（更新失败）` }
+                    }).catch(()=>{ asst.content += '（更新失败）' }).finally(done)
+                } else {
+                  done()
+                }
+              }
+              runOne(0)
+            },
+            sendAI(){
+              const text = String(this.aiInput||'').trim()
+              if (!text) return
+              this.aiError = ''
+              this.aiLoading = true
+              this.aiMessages.push({ role:'user', content:text })
+              const asst = { role:'assistant', content:'' }
+              this.aiMessages.push(asst)
+              this.aiInput = ''
+              this.aiSseBuf = ''
+              fetch('/api/ai/chat',{ method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ prompt: text, enable_web_search: !!this.aiUseSearch }) })
+                .then(resp=>{
+                  if(!resp.ok){ return resp.text().then(t=>{ throw new Error(t||('HTTP '+resp.status)) }) }
+                  const reader = resp.body.getReader()
+                  const decoder = new TextDecoder()
+                  const handleBlocks = (buf) => {
+                    const parts = buf.split('\n\n')
+                    for (let i=0;i<parts.length-1;i++){
+                      const block = parts[i]
+                      const lines = block.split('\n')
+                      let evt = '', dataLines=[]
+                      for (const ln of lines){
+                        if (ln.indexOf('event:')===0) evt = ln.slice(6).trim()
+                        else if (ln.indexOf('data:')===0) dataLines.push(ln.slice(5).trim())
+                      }
+                      const dataStr = dataLines.join('\n')
+                      if (dataStr){
+                        try{
+                          const obj = JSON.parse(dataStr)
+                          const ev = evt || (obj && obj.type) || ''
+                          if (ev==='response.output_text.delta' && obj && obj.delta){
+                            var t = obj.delta
+                            t = t.replace(/<think>[\s\S]*?<\/think>/gi, '')
+                            asst.content += t
+                            this._tryExecuteTool(asst)
+                          } else if (ev==='response.completed'){
+                            this.aiLoading=false
+                          }
+                        }catch(_){}
+                      }
+                    }
+                    this.aiSseBuf = parts[parts.length-1]
+                    this.$nextTick(()=>{ if(this.$refs.aiBody) this.$refs.aiBody.scrollTop = this.$refs.aiBody.scrollHeight })
+                  }
+                  const readChunk = () => reader.read().then(({done,value})=>{
+                    if(done){
+                      if (this.aiSseBuf) handleBlocks(this.aiSseBuf+'\n\n')
+                      this.aiLoading=false
+                      return
+                    }
+                    const chunk = decoder.decode(value,{stream:true})
+                    handleBlocks(this.aiSseBuf + chunk)
+                    return readChunk()
+                  })
+                  return readChunk()
+                })
+                .catch(e=>{
+                  this.aiLoading=false
+                  try{
+                    const j = JSON.parse(e.message||'{}')
+                    if (j && j.error && j.error.message) this.aiError = j.error.message
+                    else this.aiError = e.message||'请求失败'
+                  }catch(_){
+                    this.aiError = (e && e.message) ? e.message : '请求失败'
+                  }
+                })
+            }
+          },
+          mounted(){
+            var p = location.pathname
+            if (p.indexOf('/households') === 0) this.active = '/households'
+            else if (p.indexOf('/buildings/config') === 0) this.active = '/buildings/config'
+            else this.active = '/'
+          }
+        })
+      }
+    })()
+  </script>
+</body>
+</html>

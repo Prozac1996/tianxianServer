@@ -1,0 +1,169 @@
+ 
+<h2><%= item ? '编辑住户' : '新增住户' %></h2>
+<div id="householdApp">
+  <el-card class="form-card">
+    <div class="section">
+      <div class="section-title">基本信息</div>
+      <el-form :model="form" label-position="top" class="form-compact">
+        <el-row :gutter="8">
+          <el-col :xs="24" :sm="24">
+            <el-form-item label="楼栋">
+              <el-select v-model="form.building_id" placeholder="选择楼栋">
+                <el-option v-for="b in buildings" :key="b.id" :label="(b.building_no||'')+'号楼/'+(b.unit_no||'')+'单元'" :value="b.id"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="楼层">
+              <el-input v-model="form.floor" type="number" placeholder="楼层"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="户号">
+              <el-input v-model="form.unit_number" type="number" placeholder="户号"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="姓名">
+              <el-input v-model="form.name"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="电话">
+              <el-input v-model="form.phone" placeholder="手机号"></el-input>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+    </div>
+    <div class="section">
+      <div class="section-title">状态</div>
+      <el-form label-position="top">
+        <el-row :gutter="12">
+          <el-col :xs="24" :sm="8">
+            <el-checkbox v-model="form.has_moved_in">已入住</el-checkbox>
+          </el-col>
+          <el-col :xs="24" :sm="8">
+            <el-checkbox v-model="form.has_paid_fee">已交物业费</el-checkbox>
+          </el-col>
+          <el-col :xs="24" :sm="8">
+            <el-checkbox v-model="form.has_parking">有车位</el-checkbox>
+          </el-col>
+        </el-row>
+      </el-form>
+    </div>
+    <div class="section" v-show="form.has_parking">
+      <div class="section-title">车位信息</div>
+      <div class="actions">
+        <el-button type="primary" size="mini" @click="addSpot">新增车位</el-button>
+      </div>
+      <div>
+        <el-card v-for="(s, i) in form.spots" :key="i" class="unit-card" style="margin-bottom:8px">
+          <el-form label-position="top">
+            <el-row :gutter="12">
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="车位号">
+                  <el-input v-model="s.spot" placeholder="车位号"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12" style="display:flex;align-items:center;gap:8px;justify-content:flex-start">
+                <el-button size="mini" @click="addPlate(i)">新增车牌</el-button>
+                <el-button type="danger" size="mini" @click="removeSpot(i)">移除车位</el-button>
+              </el-col>
+            </el-row>
+          </el-form>
+          <div v-for="(p, k) in s.plates" :key="k" class="form-row">
+            <el-input v-model="s.plates[k]" placeholder="车牌"></el-input>
+            <div class="actions">
+              <el-button type="default" size="mini" @click="removePlate(i, k)">移除</el-button>
+            </div>
+          </div>
+        </el-card>
+      </div>
+    </div>
+    <div class="actions">
+      <el-button type="primary" @click="submit"><%= item ? '保存' : '创建' %></el-button>
+      <a class="btn btn-secondary" href="/households">返回列表</a>
+    </div>
+  </el-card>
+  <form id="postForm" method="post" action="<%= item ? ('/households/'+item.id) : '/households' %>">
+    <div id="payload" style="display:none"></div>
+  </form>
+</div>
+<script>
+  new Vue({
+    el: '#householdApp',
+    data: {
+      buildings: <%- JSON.stringify(buildings||[]) %>,
+      form: {
+        building_id: <%- JSON.stringify(item ? item.building_id : (defaults&&defaults.building_id||'')) %>,
+        floor: <%- JSON.stringify(item ? item.floor : (defaults&&defaults.floor||'')) %>,
+        unit_number: <%- JSON.stringify(item ? item.unit_number : (defaults&&defaults.unit_number||'')) %>,
+        name: <%- JSON.stringify(item ? item.name : '') %>,
+        phone: <%- JSON.stringify(item ? item.phone : '') %>,
+        has_moved_in: <%- JSON.stringify(item ? !!item.has_moved_in : false) %>,
+        has_paid_fee: <%- JSON.stringify(item ? !!item.has_paid_fee : false) %>,
+        has_parking: <%- JSON.stringify(item ? (!!item.has_parking || ((typeof spots!=='undefined'&&spots)&&spots.length>0)) : false) %>,
+        spots: <%- JSON.stringify((typeof spots!=='undefined'&&spots)?spots.map(s=>({spot:s.spot,plates:s.plates||[]})):[]) %>
+      }
+    },
+    methods: {
+      addSpot() {
+        this.form.spots.push({ spot: '', plates: [] })
+      },
+      removeSpot(i) {
+        this.$delete(this.form.spots, i)
+      },
+      addPlate(i) {
+        this.form.spots[i].plates.push('')
+      },
+      removePlate(i, k) {
+        this.form.spots[i].plates.splice(k, 1)
+      },
+      submit() {
+        const payload = document.getElementById('payload')
+        payload.innerHTML = ''
+        const append = (name, value) => {
+          const input = document.createElement('input')
+          input.type = 'hidden'
+          input.name = name
+          input.value = value
+          payload.appendChild(input)
+        }
+        append('building_id', this.form.building_id||'')
+        append('floor', this.form.floor||'')
+        append('unit_number', this.form.unit_number||'')
+        append('name', this.form.name||'')
+        append('phone', this.form.phone||'')
+        if (this.form.has_moved_in) append('has_moved_in', '1')
+        if (this.form.has_paid_fee) append('has_paid_fee', '1')
+        if (this.form.has_parking) append('has_parking', '1')
+        if (this.form.has_parking && Array.isArray(this.form.spots)) {
+          this.form.spots.forEach((s, i) => {
+            if (!s || !String(s.spot||'').trim()) return
+            append(`spots[${i}][spot]`, s.spot)
+            if (Array.isArray(s.plates)) {
+              s.plates.forEach((p) => {
+                if (!String(p||'').trim()) return
+                append(`spots[${i}][plates][]`, p)
+              })
+            }
+          })
+        }
+        document.getElementById('postForm').submit()
+      }
+    },
+    watch: {
+      'form.has_parking'(val) {
+        if (val && this.form.spots.length === 0) {
+          this.addSpot()
+        }
+      }
+    },
+    mounted() {
+      if (this.form.has_parking && this.form.spots.length === 0) {
+        this.addSpot()
+      }
+    }
+  })
+</script>

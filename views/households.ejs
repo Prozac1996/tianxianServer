@@ -1,0 +1,102 @@
+ 
+<div id="householdsApp">
+  <h2>住户列表</h2>
+  <% if (typeof message !== 'undefined' && message) { %>
+    <el-alert title="<%= message %>" type="<%= ok ? 'success' : 'error' %>" show-icon></el-alert>
+  <% } %>
+  <el-form :inline="true" label-width="90px" style="margin:8px 0">
+    <el-form-item label="楼栋">
+      <el-select v-model="filters.building_id" placeholder="全部">
+        <el-option value="" label="全部"></el-option>
+        <% buildings.forEach(b=>{ %>
+          <el-option value="<%= String(b.id) %>" label="<%= (b.building_no!=null ? b.building_no+'号楼' : (b.name||('楼栋'+b.id))) %>/<%= (b.unit_no!=null ? b.unit_no+'单元' : '-') %>"></el-option>
+        <% }) %>
+      </el-select>
+    </el-form-item>
+    <el-form-item label="入住">
+      <el-select v-model="filters.moved_in" placeholder="全部">
+        <el-option value="" label="全部"></el-option>
+        <el-option value="1" label="已入住"></el-option>
+        <el-option value="0" label="未入住"></el-option>
+      </el-select>
+    </el-form-item>
+    <el-form-item label="交费">
+      <el-select v-model="filters.paid_fee" placeholder="全部">
+        <el-option value="" label="全部"></el-option>
+        <el-option value="1" label="已交"></el-option>
+        <el-option value="0" label="未交"></el-option>
+      </el-select>
+    </el-form-item>
+    <el-form-item label="关键字">
+      <el-input v-model="filters.q" placeholder="姓名/电话/车牌/车位"></el-input>
+    </el-form-item>
+    <el-button type="primary" @click="applyFilters">筛选</el-button>
+    <el-button type="success" @click="goNew">新增住户</el-button>
+  </el-form>
+  <el-table :data="items" stripe style="width:100%">
+    <el-table-column prop="id" label="ID" width="60"></el-table-column>
+    <el-table-column prop="building_name" label="楼栋"></el-table-column>
+    <el-table-column prop="floor" label="楼层" width="70"></el-table-column>
+    <el-table-column prop="unit_number" label="户号" width="80"></el-table-column>
+    <el-table-column prop="name" label="姓名"></el-table-column>
+    <el-table-column prop="phone" label="电话" class-name="no-ellipsis" :min-width="180">
+      <template slot-scope="s"><span class="nowrap">{{ s.row.phone }}</span></template>
+    </el-table-column>
+    <el-table-column label="入住" width="70">
+      <template slot-scope="s"><span>{{ s.row.has_moved_in ? '是':'否' }}</span></template>
+    </el-table-column>
+    <el-table-column label="交费" width="70">
+      <template slot-scope="s"><span>{{ s.row.has_paid_fee ? '是':'否' }}</span></template>
+    </el-table-column>
+    <el-table-column prop="parking_spots" label="车位"></el-table-column>
+    <el-table-column prop="license_plates" label="车牌"></el-table-column>
+    <el-table-column label="操作" width="140">
+      <template slot-scope="s">
+        <el-button type="text" @click="goEdit(s.row)">编辑</el-button>
+        <el-button type="text" @click="confirmDelete(s.row)">删除</el-button>
+      </template>
+    </el-table-column>
+  </el-table>
+</div>
+<script>
+  new Vue({
+    el: '#householdsApp',
+    data: {
+      items: <%- JSON.stringify(items||[]) %>,
+      filters: { 
+        building_id: <%- JSON.stringify(String(filters.building_id||'')) %>,
+        moved_in: <%- JSON.stringify(String(filters.moved_in||'')) %>,
+        paid_fee: <%- JSON.stringify(String(filters.paid_fee||'')) %>,
+        q: <%- JSON.stringify(filters.q||'') %>
+      }
+    },
+    methods: {
+      applyFilters(){
+        const p = new URLSearchParams()
+        if (this.filters.building_id) p.set('building_id', this.filters.building_id)
+        if (this.filters.moved_in!=='' && this.filters.moved_in!=null) p.set('moved_in', this.filters.moved_in)
+        if (this.filters.paid_fee!=='' && this.filters.paid_fee!=null) p.set('paid_fee', this.filters.paid_fee)
+        if (this.filters.q) p.set('q', this.filters.q)
+        const qs = p.toString()
+        window.location.href = '/households' + (qs?('?'+qs):'')
+      },
+      goEdit(row){
+        window.location.href = '/households/'+row.id+'/edit'
+      },
+      goNew(){
+        window.location.href = '/households/new'
+      },
+      confirmDelete(row){
+        this.$confirm('确认删除该住户？', '提示', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+          .then(() => {
+            const form = document.createElement('form')
+            form.method = 'post'
+            form.action = '/households/' + row.id + '/delete'
+            document.body.appendChild(form)
+            form.submit()
+          })
+          .catch(() => {})
+      }
+    }
+  })
+</script>

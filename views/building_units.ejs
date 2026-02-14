@@ -1,0 +1,87 @@
+<div id="unitsApp">
+  <h2>户型格子图 - <%= (building.building_no!=null? (building.building_no+'号楼') : (building.name||('楼栋'+building.id))) %>/<%= (building.unit_no!=null? (building.unit_no+'单元') : '-') %></h2>
+  <div style="margin-bottom:8px">
+    <el-button-group>
+      <el-button :type="view==='grid' ? 'primary' : 'default'" @click="switchView('grid')">格子图</el-button>
+    </el-button-group>
+    <el-button class="btn-secondary" @click="goHome" style="margin-left:8px">返回</el-button>
+  </div>
+
+  <div v-if="view==='table'">
+    <el-table :data="floors" border style="width:100%">
+      <el-table-column prop="floor" label="楼层" width="80" :formatter="fmtFloor"></el-table-column>
+      <el-table-column v-for="(l, idx) in labels" :key="idx" :label="l">
+        <template slot-scope="scope">
+          <div v-if="scope.row.cells[idx]">
+            <div><strong>{{ scope.row.cells[idx].name || '未命名' }}</strong>（{{ scope.row.cells[idx].unit_number || '-' }}）</div>
+            <el-link :href="'/households/'+scope.row.cells[idx].id+'/edit'">详情</el-link>
+          </div>
+          <div v-else>
+            <span style="color:#6b7280">空</span>
+            <el-link
+              :href="'/households/new?building_id='+building.id+'&floor='+scope.row.floor+'&unit_number='+(scope.row.floor*100 + (idx+1))"
+              type="primary"
+              style="margin-left:6px"
+            >新增</el-link>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+
+  <div v-else>
+    <el-card shadow="never" body-style="padding:0">
+      <div class="units-scroller">
+        <div class="units-header" :style="'grid-template-columns:40px repeat('+labels.length+',minmax(96px,1fr))'">
+          <div class="floor-cell">楼层</div>
+          <div v-for="(l, i) in labels" :key="i" class="floor-cell">{{ l }}</div>
+        </div>
+        <div v-for="r in floors" :key="r.floor" class="units-row" :style="'grid-template-columns:40px repeat('+labels.length+',minmax(96px,1fr))'">
+          <div class="floor-cell">{{ r.floor }}F</div>
+          <div v-for="(cell, cidx) in r.cells" :key="cidx">
+            <el-card v-if="cell" class="unit-card" shadow="hover" @click.native="goDetail(cell.id)" style="cursor:pointer">
+              <div class="unit-title">{{ cell.name || '未命名' }}</div>
+              <div>户号：{{ cell.unit_number || '-' }}</div>
+              <div class="badges">
+                <span class="badge" :class="cell.has_moved_in ? 'badge-ok' : 'badge-no'">{{ cell.has_moved_in ? '已入住' : '未入住' }}</span>
+                <span class="badge" :class="cell.has_paid_fee ? 'badge-ok' : 'badge-no'">{{ cell.has_paid_fee ? '已交费' : '未交费' }}</span>
+              </div>
+              <div>电话：{{ cell.phone || '-' }}</div>
+            </el-card>
+            <el-card v-else class="unit-empty" shadow="never">
+              <div>空</div>
+              <el-link
+                :href="'/households/new?building_id='+building.id+'&floor='+r.floor+'&unit_number='+(r.floor*100 + (cidx+1))"
+              >新增</el-link>
+            </el-card>
+          </div>
+        </div>
+      </div>
+    </el-card>
+  </div>
+</div>
+<script>
+  new Vue({
+    el: '#unitsApp',
+    data: {
+      building: <%- JSON.stringify(building||{}) %>,
+      labels: <%- JSON.stringify(labels||[]) %>,
+      floors: <%- JSON.stringify(floors||[]) %>,
+      view: <%- JSON.stringify((typeof currentView!=='undefined'&&currentView)?currentView:'grid') %>
+    },
+    methods: {
+      switchView(v){
+        if (v === this.view) return
+        window.location.href = '/buildings/' + this.building.id + '/units?view=' + v
+      },
+      goHome(){
+        window.location.href = '/'
+      },
+      fmtFloor(row){ return row.floor + 'F' }
+      ,
+      goDetail(id){
+        window.location.href = '/households/' + id + '/edit'
+      }
+    }
+  })
+</script>

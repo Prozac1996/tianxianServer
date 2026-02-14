@@ -1,0 +1,64 @@
+<div id="indexApp">
+  <section>
+    <h2>数据概览</h2>
+    <% if (message) { %>
+      <el-alert title="<%= message %>" type="<%= ok ? 'success' : 'error' %>" show-icon></el-alert>
+    <% } %>
+    <el-row :gutter="12" style="margin-top:8px">
+      <el-col :xs="12" :sm="12" :md="12" :lg="12"><el-card>总户数 <strong><%= stats.totalHouseholds %></strong></el-card></el-col>
+      <el-col :xs="12" :sm="12" :md="12" :lg="12"><el-card>已入住 <strong><%= stats.movedIn %></strong></el-card></el-col>
+    </el-row>
+  </section>
+  <!-- 新增楼栋配置已独立为 /buildings/config 页面 -->
+  <section style="margin-top:16px">
+    <h2>楼栋</h2>
+    <section v-for="g in groups" :key="g.key" style="margin-top:8px">
+      <h3 style="margin:8px 0 8px">{{ g.title }}</h3>
+      <el-row :gutter="12">
+        <el-col v-for="b in g.items" :key="b.id" :xs="24" :sm="12" :md="8">
+          <el-card shadow="hover" class="card" style="text-align:left">
+            <div style="font-weight:600;margin-bottom:6px">{{ fmtNo(b) }}</div>
+            <div style="font-size:13px;color:#666">每层户数：{{ b.units_per_floor || '-' }}</div>
+            <div style="font-size:13px;color:#666">总层数：{{ b.total_floors || '-' }}</div>
+            <div class="actions" style="margin-top:8px">
+              <el-button type="primary" size="mini" @click="goUnits(b)">进入格子图</el-button>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+    </section>
+  </section>
+</div>
+<script>
+  new Vue({
+    el: '#indexApp',
+    data: {
+      buildings: <%- JSON.stringify(buildings||[]) %>
+    },
+    computed: {
+      groups(){
+        const map = new Map()
+        ;(this.buildings||[]).forEach(b=>{
+          const hasNo = b.building_no !== null && b.building_no !== undefined && String(b.building_no).trim() !== ''
+          const key = hasNo ? String(b.building_no) : 'unknown'
+          if (!map.has(key)) map.set(key, [])
+          map.get(key).push(b)
+        })
+        const numericKeys = Array.from(map.keys()).filter(k=>k!=='unknown').sort((a,b)=>Number(a)-Number(b))
+        const arr = numericKeys.map(k=>{
+          const items = map.get(k).slice().sort((a,b)=>Number(a.unit_no||0)-Number(b.unit_no||0))
+          return { key:k, title: (k+'号楼'), items }
+        })
+        if (map.has('unknown')) {
+          const items = map.get('unknown').slice().sort((a,b)=>Number(a.unit_no||0)-Number(b.unit_no||0))
+          arr.push({ key:'unknown', title:'未分配楼号', items })
+        }
+        return arr
+      }
+    },
+    methods: {
+      fmtNo(row){ return (row.building_no!=null? (row.building_no+'号楼'):'-') + '/' + (row.unit_no!=null? (row.unit_no+'单元'):'-') },
+      goUnits(row){ window.location.href = '/buildings/'+row.id+'/units?view=grid' }
+    }
+  })
+</script>

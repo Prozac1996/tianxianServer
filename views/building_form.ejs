@@ -1,0 +1,74 @@
+<div id="buildingApp">
+  <h2><%= item ? '编辑楼栋' : '新增楼栋' %></h2>
+  <el-card class="form-card">
+    <el-form :model="form" label-width="100px">
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="楼栋名称">
+            <el-input v-model="form.name" placeholder="必填"></el-input>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="楼型">
+            <el-input v-model="form.type" placeholder="高层/洋房等"></el-input>
+          </el-form-item>
+        </el-col>
+        <el-col :span="6">
+          <el-form-item label="楼号">
+            <el-input v-model="form.building_no" type="number"></el-input>
+          </el-form-item>
+        </el-col>
+        <el-col :span="6">
+          <el-form-item label="单元号">
+            <el-input v-model="form.unit_no" type="number"></el-input>
+          </el-form-item>
+        </el-col>
+        <el-col :span="6">
+          <el-form-item label="每层户数">
+            <el-input v-model="form.units_per_floor" type="number"></el-input>
+          </el-form-item>
+        </el-col>
+        <el-col :span="6">
+          <el-form-item label="总层数">
+            <el-input v-model="form.total_floors" type="number"></el-input>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <div class="actions">
+        <el-button type="primary" @click="submit"><%= item ? '保存' : '创建' %></el-button>
+        <a class="btn btn-secondary" href="/">返回</a>
+      </div>
+    </el-form>
+  </el-card>
+  <form id="postForm" method="post" action="<%= item ? ('/buildings/'+item.id) : '/buildings' %>">
+    <div id="payload" style="display:none"></div>
+  </form>
+</div>
+<script>
+  new Vue({
+    el: '#buildingApp',
+    data: {
+      form: {
+        name: <%- JSON.stringify(item ? (item.name||'') : '') %>,
+        type: <%- JSON.stringify(item ? (item.type||'') : '') %>,
+        building_no: <%- JSON.stringify(item ? (item.building_no||'') : '') %>,
+        unit_no: <%- JSON.stringify(item ? (item.unit_no||'') : '') %>,
+        units_per_floor: <%- JSON.stringify(item ? (item.units_per_floor||'') : '') %>,
+        total_floors: <%- JSON.stringify(item ? (item.total_floors||'') : '') %>
+      }
+    },
+    methods: {
+      submit(){
+        const p = document.getElementById('payload'); p.innerHTML = ''
+        const add=(k,v)=>{ const i=document.createElement('input'); i.type='hidden'; i.name=k; i.value=v; p.appendChild(i) }
+        add('name', this.form.name||'')
+        add('type', this.form.type||'')
+        add('building_no', this.form.building_no||'')
+        add('unit_no', this.form.unit_no||'')
+        add('units_per_floor', this.form.units_per_floor||'')
+        add('total_floors', this.form.total_floors||'')
+        document.getElementById('postForm').submit()
+      }
+    }
+  })
+</script>
